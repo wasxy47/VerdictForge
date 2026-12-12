@@ -1,0 +1,851 @@
+/*
+ * VerdictForge panel styles (v2 design).
+ *
+ * Design language: Linear-style product UI adapted to the Jira issue panel.
+ *   - Surfaces and body text come from Atlassian design tokens (var(--ds-...)),
+ *     which view.theme.enable() (index.js) loads for the user's Jira theme.
+ *   - The VerdictForge accent (indigo) and the verdict tints are layered on top.
+ *     Tints are mixed into the token surface with color-mix(), so they adapt to
+ *     light and dark mode automatically. Each color-mix() line has a plain
+ *     fallback line above it for browsers without color-mix().
+ *   - Depth comes from tonal steps and hairline borders, not heavy shadows.
+ *   - Inter (bundled in ./fonts, SIL Open Font License) with tight tracking;
+ *     hierarchy comes from weight, not from many sizes.
+ *
+ * Theme switch: Jira sets data-color-mode="light" | "dark" on <html> once
+ * theming is enabled. Light values live in :root, dark overrides below it.
+ */
+
+/* ---------- font ---------- */
+
+@font-face {
+  font-family: 'Inter VF';
+  src: url('./fonts/inter-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter VF';
+  src: url('./fonts/inter-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter VF';
+  src: url('./fonts/inter-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter VF';
+  src: url('./fonts/inter-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- design variables ---------- */
+
+:root {
+  --vf-font: 'Inter VF', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --vf-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  /* Atlassian tokens: surfaces and text. */
+  --vf-bg: var(--ds-surface, #ffffff);
+  --vf-text: var(--ds-text, #172b4d);
+  --vf-text-subtle: var(--ds-text-subtle, #44546f);
+  --vf-text-subtlest: var(--ds-text-subtlest, #626f86);
+
+  /* Tonal steps derived from the token text color (adapts to the theme). */
+  --vf-card: #f8f9fb;
+  --vf-card: color-mix(in srgb, var(--vf-text) 3%, var(--vf-bg));
+  --vf-hairline: #e3e6eb;
+  --vf-hairline: color-mix(in srgb, var(--vf-text) 11%, transparent);
+  --vf-hairline-strong: #cfd4db;
+  --vf-hairline-strong: color-mix(in srgb, var(--vf-text) 20%, transparent);
+  --vf-chip-neutral-bg: #eef0f3;
+  --vf-chip-neutral-bg: color-mix(in srgb, var(--vf-text) 7%, var(--vf-bg));
+
+  /* VerdictForge brand accent (Linear indigo). */
+  --vf-accent: #7170ff;
+  --vf-accent-strong: #5f5eff;
+  --vf-accent-text: #5250e8; /* darker on light surfaces for readable text */
+  --vf-on-accent: #ffffff;
+  --vf-accent-soft: #f1f1ff;
+  --vf-accent-soft: color-mix(in srgb, var(--vf-accent) 7%, var(--vf-bg));
+  --vf-accent-line: #c9c8ff;
+  --vf-accent-line: color-mix(in srgb, var(--vf-accent) 32%, transparent);
+  --vf-focus: #7170ff;
+
+  /* Verdict tones: solid (dots, icons, bars) and text (words on tints). */
+  --vf-ready: #1f9d63;
+  --vf-ready-text: #15734a;
+  --vf-risk: #e09b0b;
+  --vf-risk-text: #8f5600;
+  --vf-conflict: #e5484d;
+  --vf-conflict-text: #c0262d;
+  --vf-stale: #8a8f98;
+  --vf-stale-text: #555b66;
+  --vf-neutral: #8a8f98;
+  --vf-neutral-text: #4b515b;
+  --vf-on-tone: #ffffff; /* glyph color on solid tone icons */
+
+  /* How strongly a tone is mixed into the surface. */
+  --vf-tint-band: 11%;
+  --vf-tint-chip: 14%;
+  --vf-tint-border: 30%;
+}
+
+[data-color-mode='dark'] {
+  --vf-card: #22272b;
+  --vf-card: color-mix(in srgb, var(--vf-text) 4.5%, var(--vf-bg));
+  --vf-hairline: #2e343a;
+  --vf-hairline: color-mix(in srgb, var(--vf-text) 13%, transparent);
+  --vf-hairline-strong: color-mix(in srgb, var(--vf-text) 22%, transparent);
+  --vf-chip-neutral-bg: color-mix(in srgb, var(--vf-text) 10%, var(--vf-bg));
+
+  --vf-accent-text: #a2a1ff;
+  --vf-accent-soft: color-mix(in srgb, var(--vf-accent) 10%, var(--vf-bg));
+  --vf-accent-line: color-mix(in srgb, var(--vf-accent) 38%, transparent);
+  --vf-focus: #8f8eff;
+
+  --vf-ready: #8ce99a;
+  --vf-ready-text: #8ce99a;
+  --vf-risk: #f5b84a;
+  --vf-risk-text: #ffcb70;
+  --vf-conflict: #ff6b6b;
+  --vf-conflict-text: #ff8d8d;
+  --vf-stale: #8a8f98;
+  --vf-stale-text: #b9bfc8;
+  --vf-neutral: #8a8f98;
+  --vf-neutral-text: #c4cad3;
+  --vf-on-tone: #08090a; /* Linear's dark surface, on the light pastel tones */
+
+  --vf-tint-band: 15%;
+  --vf-tint-chip: 18%;
+  --vf-tint-border: 34%;
+}
+
+/* Each tone class sets --tone / --tone-text; components read those. */
+.vf-tone--ready { --tone: var(--vf-ready); --tone-text: var(--vf-ready-text); }
+.vf-tone--risk { --tone: var(--vf-risk); --tone-text: var(--vf-risk-text); }
+.vf-tone--conflict { --tone: var(--vf-conflict); --tone-text: var(--vf-conflict-text); }
+.vf-tone--stale { --tone: var(--vf-stale); --tone-text: var(--vf-stale-text); }
+.vf-tone--neutral { --tone: var(--vf-neutral); --tone-text: var(--vf-neutral-text); }
+
+/* ---------- base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--vf-bg);
+  color: var(--vf-text);
+  font-family: var(--vf-font);
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.006em;
+  font-feature-settings: 'cv11', 'ss03';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+p,
+h2,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+/* Higher specificity than the CSS reset's list rules. Only list padding and
+   margins are reset; item padding is left to the component classes. */
+.vf ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vf li {
+  margin: 0;
+  list-style: none;
+}
+
+.vf {
+  width: 100%;
+  max-width: 100%;
+  padding: 2px 1px 8px;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.vf-mono {
+  font-family: var(--vf-mono);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+/* ---------- buttons ---------- */
+
+.vf-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+/* Filled indigo pill (Re-verify). */
+.vf-btn--primary {
+  color: var(--vf-on-accent);
+  background: var(--vf-accent-strong);
+  border: 1px solid var(--vf-accent-strong);
+}
+
+.vf-btn--primary:hover:not(:disabled) {
+  background: var(--vf-accent);
+  border-color: var(--vf-accent);
+}
+
+/* Outlined indigo pill (Seed demo). */
+.vf-btn--accent-outline {
+  color: var(--vf-accent-text);
+  background: var(--vf-bg);
+  border: 1px solid var(--vf-accent-line);
+}
+
+.vf-btn--accent-outline:hover:not(:disabled) {
+  border-color: var(--vf-accent);
+  background: var(--vf-accent-soft);
+}
+
+.vf-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.vf-btn:focus-visible,
+.vf-link:focus-visible,
+.vf-code:focus-visible {
+  outline: 2px solid var(--vf-focus);
+  outline-offset: 2px;
+}
+
+/* Small spinner shown inside busy buttons. */
+.vf-btn__spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: vf-spin 700ms linear infinite;
+}
+
+@keyframes vf-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ---------- verdict hero band ---------- */
+
+.vf-hero {
+  position: relative;
+  padding: 16px 16px 14px;
+  border-radius: 12px;
+  background: var(--vf-card);
+  background: color-mix(in srgb, var(--tone) var(--vf-tint-band), var(--vf-bg));
+  border: 1px solid var(--vf-hairline);
+  border-color: color-mix(in srgb, var(--tone) var(--vf-tint-border), transparent);
+}
+
+/* STALE reads as an expired verdict: grey and dashed. */
+.vf-hero--stale {
+  border-style: dashed;
+  border-color: var(--vf-hairline-strong);
+}
+
+.vf-hero__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vf-brand__mark {
+  flex: none;
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--vf-accent);
+  color: #ffffff;
+}
+
+.vf-brand__name {
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--vf-accent-text);
+}
+
+/* Small monospace pill, used for the issue key and callers. */
+.vf-tag {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-family: var(--vf-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--vf-text-subtle);
+  background: var(--vf-chip-neutral-bg);
+  border: 1px solid var(--vf-hairline);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+/* Inside a tinted band, tags sit on a translucent surface. */
+.vf-hero .vf-tag {
+  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--vf-bg) 60%, transparent);
+}
+
+.vf-hero__verdict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 10px;
+}
+
+.vf-hero__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--tone);
+  color: var(--vf-on-tone);
+}
+
+.vf-hero--stale .vf-hero__icon {
+  background: transparent;
+  color: var(--tone-text);
+  border: 1.5px dashed var(--tone);
+}
+
+.vf-hero__word {
+  min-width: 0;
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  color: var(--tone-text);
+  overflow-wrap: anywhere;
+}
+
+.vf-hero__meta {
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--vf-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.vf-hero__meta > * {
+  vertical-align: middle;
+}
+
+.vf-sep {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin: 0 8px;
+  border-radius: 50%;
+  background: var(--vf-text-subtlest);
+  opacity: 0.7;
+}
+
+.vf-hero__note {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vf-hairline);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--vf-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.vf-hero__note--warn {
+  color: var(--vf-risk-text);
+}
+
+.vf-inline-verdict {
+  font-weight: 700;
+  color: var(--tone-text);
+}
+
+/* ---------- status pills ---------- */
+
+/* Filled, tinted pill with a status dot. Tone comes from a .vf-tone--* class. */
+.vf-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  color: var(--tone-text);
+  background: var(--vf-chip-neutral-bg);
+  background: color-mix(in srgb, var(--tone) var(--vf-tint-chip), var(--vf-bg));
+}
+
+.vf-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+/* Pills inside the hero sit on the band, so they use a lighter surface. */
+.vf-hero .vf-pill {
+  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--vf-bg) 62%, transparent);
+}
+
+/* ---------- sections ---------- */
+
+.vf-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vf-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vf-section__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--vf-text);
+}
+
+.vf-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--vf-text-subtle);
+  background: var(--vf-chip-neutral-bg);
+}
+
+.vf-section__meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--vf-text-subtlest);
+}
+
+.vf-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vf-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vf-accent);
+}
+
+/* ---------- finding cards ---------- */
+
+.vf-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The Atlassian CSS reset adds a top margin to list items after the first. */
+.vf .vf-cards > li + li,
+.vf .vf-timeline > li + li {
+  margin-top: 0;
+}
+
+.vf-card {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--vf-card);
+  border: 1px solid var(--vf-hairline);
+  min-width: 0;
+}
+
+/* Red accent bar on Conflict findings and failed seed steps. */
+.vf-card--accent::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--tone);
+}
+
+.vf-card--accent {
+  border-color: var(--vf-hairline-strong);
+  border-color: color-mix(in srgb, var(--tone) 28%, var(--vf-hairline));
+}
+
+.vf-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vf-card__rule {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--vf-text);
+}
+
+.vf-card__msg {
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: var(--vf-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.vf-card__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  min-width: 0;
+}
+
+/* Source reference: small monospace code pill, indigo text. */
+.vf-code {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: var(--vf-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--vf-accent-text);
+  background: var(--vf-accent-soft);
+  border: 1px solid var(--vf-accent-line);
+  border-color: color-mix(in srgb, var(--vf-accent) 18%, transparent);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vf-code:hover {
+  border-color: var(--vf-accent);
+}
+
+/* Plain inline link (used in sentences). */
+.vf-link {
+  color: var(--vf-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 3px;
+}
+
+.vf-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- recent checks timeline ---------- */
+
+.vf-timeline {
+  position: relative;
+  padding: 2px 0;
+}
+
+/* The vertical line runs through the centers of the dots. */
+.vf-timeline::before {
+  content: '';
+  position: absolute;
+  left: 5.5px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--vf-hairline-strong);
+}
+
+.vf-tl {
+  position: relative;
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.vf-tl__dot {
+  position: relative;
+  z-index: 1;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 2px var(--vf-bg);
+}
+
+.vf-tl__body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.vf-tl__verdict {
+  min-width: 78px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  color: var(--tone-text);
+}
+
+.vf-tl__time {
+  color: var(--vf-text-subtle);
+}
+
+.vf-tl--latest .vf-tl__dot {
+  box-shadow: 0 0 0 2px var(--vf-bg), 0 0 0 4px color-mix(in srgb, var(--tone) 35%, transparent);
+}
+
+.vf-empty {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--vf-hairline-strong);
+  font-size: 13px;
+  color: var(--vf-text-subtlest);
+}
+
+/* ---------- demo scenario card ---------- */
+
+.vf-demo {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--vf-accent-soft);
+  border: 1px solid var(--vf-accent-line);
+}
+
+.vf-demo__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--vf-text);
+}
+
+.vf-demo__mark {
+  display: inline-flex;
+  color: var(--vf-accent-text);
+}
+
+.vf-demo__text {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vf-text-subtle);
+  overflow-wrap: anywhere;
+}
+
+.vf-demo__text .vf-tag {
+  background: var(--vf-bg);
+}
+
+.vf-demo__summary {
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vf-text);
+}
+
+.vf-demo .vf-cards {
+  margin-top: 10px;
+}
+
+/* Seed result rows: compact cards on the indigo-tinted surface. */
+.vf-demo .vf-card {
+  padding: 12px 14px;
+  background: var(--vf-bg);
+}
+
+.vf-demo__next {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vf-text-subtle);
+}
+
+/* ---------- errors, loading, footer ---------- */
+
+.vf-alert {
+  --tone: var(--vf-conflict);
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px 14px 18px;
+  border-radius: 10px;
+  background: var(--vf-card);
+  background: color-mix(in srgb, var(--vf-conflict) 8%, var(--vf-bg));
+  border: 1px solid color-mix(in srgb, var(--vf-conflict) 28%, var(--vf-hairline));
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vf-text);
+  overflow-wrap: anywhere;
+}
+
+.vf-alert::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--vf-conflict);
+}
+
+.vf-alert__title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.vf-demo .vf-alert {
+  margin-top: 12px;
+}
+
+.vf-skeleton {
+  display: block;
+  border-radius: 6px;
+  background: var(--vf-hairline);
+  animation: vf-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes vf-pulse {
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-skeleton,
+  .vf-btn__spinner {
+    animation: none;
+  }
+}
+
+.vf-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vf-hairline);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--vf-text-subtlest);
+}
+
+.vf-footer__mark {
+  display: inline-flex;
+  color: var(--vf-text-subtlest);
+}
+
+/* ---------- narrow panels ---------- */
+
+@media (max-width: 380px) {
+  .vf {
+    gap: 20px;
+  }
+
+  .vf-hero {
+    padding: 14px 14px 12px;
+  }
+
+  .vf-hero__word {
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  .vf-hero__icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .vf-card {
+    padding: 12px 14px;
+  }
+
+  .vf-demo {
+    padding: 14px;
+  }
+}

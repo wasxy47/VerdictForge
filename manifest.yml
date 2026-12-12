@@ -1,0 +1,107 @@
+modules:
+  jira:issuePanel:
+    - key: verdictforge-panel
+      resource: main
+      resolver:
+        function: resolver
+      viewportSize: medium
+      title: VerdictForge
+      icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+  rovo:mcp:
+    - key: rovo-mcp
+      name: VerdictForge MCP
+      tools:
+        - analyze_change
+        - get_change_impact
+        - verify_requirements
+        - detect_decision_conflicts
+        - get_readiness_report
+  action:
+    - key: analyze_change
+      name: Analyze change
+      function: analyze-change
+      actionVerb: GET
+      description: Run the full VerdictForge verification on one Jira issue and return a verdict with findings.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example FT-1.
+    - key: get_change_impact
+      name: Get change impact
+      function: get-change-impact
+      actionVerb: GET
+      description: Show what blocks one Jira issue and what it is linked to, with each linked issue's status.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example FT-1.
+    - key: verify_requirements
+      name: Verify requirements
+      function: verify-requirements
+      actionVerb: GET
+      description: Check the acceptance criteria stated on one Jira issue and count how many are listed.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example FT-1.
+    - key: detect_decision_conflicts
+      name: Detect decision conflicts
+      function: detect-conflicts
+      actionVerb: GET
+      description: Find decision pages linked to one Jira issue and report if decision consistency is verified.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example FT-1.
+    - key: get_readiness_report
+      name: Get readiness report
+      function: get-readiness-report
+      actionVerb: GET
+      description: Return the last verdict recorded for one Jira issue, or say it has not been verified yet.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, for example FT-1.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: analyze-change
+      handler: tools.analyzeChange
+    - key: get-change-impact
+      handler: tools.getChangeImpact
+    - key: verify-requirements
+      handler: tools.verifyRequirements
+    - key: detect-conflicts
+      handler: tools.detectDecisionConflicts
+    - key: get-readiness-report
+      handler: tools.getReadinessReport
+resources:
+  - key: main
+    path: static/hello-world/build
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/adfd20f3-1876-4c80-8681-4767c0ecb9ee
+  rovo:
+    tag: verdict
+    description: Verify a Jira change against its acceptance criteria and linked decisions, with clear verdicts.
+    keywords: ["verification", "criteria", "readiness", "decisions"]
