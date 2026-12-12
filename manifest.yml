@@ -95,6 +95,7 @@ permissions:
     - read:page:confluence
     - write:page:confluence
     - read:space:confluence
+    - write:space:confluence
 app:
   runtime:
     name: nodejs24.x

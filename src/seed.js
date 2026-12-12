@@ -8,6 +8,10 @@
  *   3. issue link      main issue "is blocked by" the blocker
  *   4. Confluence page "[VerdictForge demo] Payment webhook retry policy"
  *                      stating "Decision: Retry limit: 5 attempts"
+ *      (+ space)       only if the user cannot create pages in any visible
+ *                      space: a "VerdictForge Demo" space (key VFDEMO, or
+ *                      VFDEMO2 / VFDEMO3 if that key is taken) to hold the page.
+ *                      Reported as its own "Demo space" step row.
  *   5. web link        from the main issue to the page
  *
  * The first verdict on the main issue is designed to be CONFLICT: the
@@ -55,6 +59,22 @@ const GLOBAL_ID_PREFIX = 'verdictforge-demo-decision-page';
 // How many Confluence spaces to try before giving up on creating the page.
 const MAX_SPACE_ATTEMPTS = 5;
 const MAX_ERROR_TEXT = 300;
+
+// The space Seed demo creates when no visible space accepts the page (for
+// example on a fresh site where Confluence has no spaces yet). A space only
+// counts as "ours" when both the key prefix and this exact name match, so a
+// space someone else created with a similar key is never written to.
+export const DEMO_SPACE_NAME = 'VerdictForge Demo';
+export const DEMO_SPACE_KEY = 'VFDEMO';
+// Keys tried in order: VFDEMO, VFDEMO2, VFDEMO3.
+const DEMO_SPACE_KEY_ATTEMPTS = 3;
+const DEMO_SPACE_DESCRIPTION = 'Created by the VerdictForge "Seed demo" button to hold the demo decision page. Safe to delete.';
+
+// Space creation answers that mean "you may not do this". The v2 API
+// documents 404 for "no permission to create spaces"; 401/403 cover the rest.
+const SPACE_CREATE_DENIED = [401, 403, 404];
+// Page creation answers that mean "you may not create pages here".
+const PAGE_CREATE_DENIED = [401, 403];
 
 // Jira project keys: an uppercase letter, then uppercase letters, digits or "_".
 // Checked before the key goes into JQL.
@@ -305,13 +325,20 @@ export async function seedDemo(projectKey) {
   // ---- 4 + 5. Decision page and web link ------------------------------------
   const pageStep = addStep('page', 'Decision page');
   const webLinkStep = addStep('weblink', 'Web link to page');
+  // The "Demo space" row only appears when the seed had to look for (or
+  // create) the VerdictForge Demo space. It is placed just before the page row.
+  const addSpaceStep = () => {
+    const s = { id: 'space', title: 'Demo space', status: 'failed', detail: '', ref: null };
+    steps.splice(steps.indexOf(pageStep), 0, s);
+    return s;
+  };
   if (!mainKey) {
     pageStep.status = 'skipped';
     pageStep.detail = 'Skipped: the main issue is missing, so the page would have nothing to link to.';
     webLinkStep.status = 'skipped';
     webLinkStep.detail = 'Skipped: the main issue is missing.';
   } else {
-    await ensurePageAndLink(pageStep, webLinkStep, mainKey, projectKey);
+    await ensurePageAndLink(pageStep, webLinkStep, mainKey, projectKey, addSpaceStep);
   }
 
   return done(mainKey);
@@ -393,7 +420,7 @@ async function ensureBlockedBy(step, mainKey, blockerKey) {
 }
 
 /** Finds or creates the decision page, then makes sure the main issue links to it. */
-async function ensurePageAndLink(pageStep, webLinkStep, mainKey, projectKey) {
+async function ensurePageAndLink(pageStep, webLinkStep, mainKey, projectKey, addSpaceStep) {
   // a) Already linked from the main issue? Then both steps are done.
   const remote = await call(jira, route`/rest/api/3/issue/${mainKey}/remotelink`);
   if (!remote.ok) {
@@ -416,7 +443,7 @@ async function ensurePageAndLink(pageStep, webLinkStep, mainKey, projectKey) {
   }
 
   // b) Find or create the page.
-  const page = await findOrCreatePage(pageStep, projectKey);
+  const page = await findOrCreatePage(pageStep, projectKey, addSpaceStep);
   if (!page) {
     webLinkStep.status = 'skipped';
     webLinkStep.detail = 'Skipped: there is no decision page to link.';
@@ -437,8 +464,12 @@ async function ensurePageAndLink(pageStep, webLinkStep, mainKey, projectKey) {
   webLinkStep.detail = `${mainKey} now links to the decision page.`;
 }
 
-/** Returns { id, url } of the demo page (existing or new), or null and fills in the step. */
-async function findOrCreatePage(step, projectKey) {
+/**
+ * Returns { id, url } of the demo page (existing or new), or null and fills in the step.
+ * `addSpaceStep()` adds the "Demo space" row; it is only called when the
+ * VerdictForge Demo space is needed (see ensureDemoSpace).
+ */
+async function findOrCreatePage(step, projectKey, addSpaceStep) {
   // Reuse a page with the exact title if the user can see one.
   const existing = await call(confluence, route`/wiki/api/v2/pages?title=${PAGE_TITLE}&status=current&limit=5`);
   if (!existing.ok) {
@@ -459,52 +490,191 @@ async function findOrCreatePage(step, projectKey) {
     return { id: String(match.id), url };
   }
 
-  // Find a space. Prefer the one whose key matches the Jira project.
+  // Find a space. Prefer the one whose key matches the Jira project, then an
+  // existing VerdictForge Demo space, then any other space.
   const spaces = await call(confluence, route`/wiki/api/v2/spaces?type=global&status=current&limit=25`);
   if (!spaces.ok) {
     step.detail = `Not created: could not list Confluence spaces (${spaces.detail}).`;
     return null;
   }
   const all = (spaces.data && spaces.data.results) || [];
-  if (all.length === 0) {
-    step.status = 'skipped';
-    step.detail = 'Skipped: no Confluence space is visible to you, so the decision page was not created.';
-    return null;
-  }
-  const ordered = [...all.filter((s) => s.key === projectKey), ...all.filter((s) => s.key !== projectKey)];
-  const spaceBase = spaces.data._links && spaces.data._links.base;
+  const spaceBase = (spaces.data && spaces.data._links && spaces.data._links.base) || listBase;
+  const ordered = [
+    ...all.filter((s) => s.key === projectKey),
+    ...all.filter((s) => s.key !== projectKey && isDemoSpace(s)),
+    ...all.filter((s) => s.key !== projectKey && !isDemoSpace(s)),
+  ];
 
   // Try spaces in order until one accepts the page. The API has no
   // "can I create here?" check, so a create attempt is the check.
   const attempts = [];
   for (const space of ordered.slice(0, MAX_SPACE_ATTEMPTS)) {
-    const created = await post(confluence, route`/wiki/api/v2/pages`, {
-      spaceId: String(space.id),
-      status: 'current',
-      title: PAGE_TITLE,
-      body: { representation: 'storage', value: pageBody() },
-    });
-    if (created.ok && created.data && created.data.id) {
-      const url = pageUrl(created.data._links, spaceBase || listBase);
-      if (!url) {
-        step.status = 'created';
-        step.detail = `Created in space ${space.key}, but its URL could not be worked out, so it cannot be linked.`;
-        return null;
-      }
-      step.status = 'created';
-      step.ref = { label: PAGE_TITLE, href: url };
-      step.detail = `Created in space ${space.key}.`;
-      return { id: String(created.data.id), url };
+    const result = await createPageIn(step, space, spaceBase);
+    if (result.done) {
+      return result.page;
     }
-    attempts.push({ key: space.key, status: created.status, detail: created.detail });
+    attempts.push(result.attempt);
+  }
+  const tried = attempts.map((a) => `${a.key} (${a.status ? `HTTP ${a.status}` : a.detail})`).join(', ');
+
+  // A real error (not "you may not create pages here") is reported as is.
+  // We do not create a space to work around an error we do not understand.
+  if (!attempts.every((a) => PAGE_CREATE_DENIED.includes(a.status))) {
+    step.detail = `Not created. Spaces tried: ${tried}. First error: ${attempts[0].detail}`;
+    return null;
   }
 
-  const tried = attempts.map((a) => `${a.key} (${a.status ? `HTTP ${a.status}` : a.detail})`).join(', ');
-  if (attempts.every((a) => a.status === 401 || a.status === 403)) {
+  // No visible space accepts the page: either there are none (a fresh site)
+  // or every space tried said "not permitted". Use the VerdictForge Demo space,
+  // creating it if needed.
+  const spaceStep = addSpaceStep();
+  const demo = await ensureDemoSpace(spaceStep, spaceBase);
+  if (!demo) {
+    step.status = 'skipped';
+    if (spaceStep.status !== 'skipped') {
+      step.detail = 'Skipped: the demo space step did not complete, so the decision page was not created.';
+    } else if (all.length === 0) {
+      step.detail = 'Skipped: no Confluence space is visible to you, and you cannot create one, so the decision page was not created.';
+    } else {
+      step.detail = `Skipped: you cannot create pages in any space tried: ${tried}. You also cannot create a Confluence space.`;
+    }
+    return null;
+  }
+
+  // The demo space was visible and already refused the page above: do not
+  // ask a second time.
+  if (attempts.some((a) => a.id === demo.id)) {
     step.status = 'skipped';
     step.detail = `Skipped: you cannot create pages in any space tried: ${tried}.`;
-  } else {
-    step.detail = `Not created. Spaces tried: ${tried}. First error: ${attempts[0].detail}`;
+    return null;
   }
+
+  const result = await createPageIn(step, demo, spaceBase);
+  if (result.done) {
+    return result.page;
+  }
+  const a = result.attempt;
+  if (PAGE_CREATE_DENIED.includes(a.status)) {
+    step.status = 'skipped';
+    step.detail = `Skipped: you cannot create pages in space ${a.key} (HTTP ${a.status}).`;
+  } else {
+    step.detail = `Not created in space ${a.key}: ${a.detail}`;
+  }
+  return null;
+}
+
+/**
+ * Tries to create the demo page in one space. Returns
+ *   { done: true, page }    the API created the page (page is { id, url }, or
+ *                           null when its URL could not be worked out); the
+ *                           step is filled in
+ *   { done: false, attempt: { id, key, status, detail } }   the API refused
+ */
+async function createPageIn(step, space, base) {
+  const created = await post(confluence, route`/wiki/api/v2/pages`, {
+    spaceId: String(space.id),
+    status: 'current',
+    title: PAGE_TITLE,
+    body: { representation: 'storage', value: pageBody() },
+  });
+  if (created.ok && created.data && created.data.id) {
+    const url = pageUrl(created.data._links, base);
+    step.status = 'created';
+    if (!url) {
+      step.detail = `Created in space ${space.key}, but its URL could not be worked out, so it cannot be linked.`;
+      return { done: true, page: null };
+    }
+    step.ref = { label: PAGE_TITLE, href: url };
+    step.detail = `Created in space ${space.key}.`;
+    return { done: true, page: { id: String(created.data.id), url } };
+  }
+  return { done: false, attempt: { id: String(space.id), key: space.key, status: created.status, detail: created.detail } };
+}
+
+// ---------------------------------------------------------------------------
+// The VerdictForge Demo space
+// ---------------------------------------------------------------------------
+
+/** The keys Seed demo may use for its space: VFDEMO, VFDEMO2, VFDEMO3. */
+const DEMO_SPACE_KEYS = Array.from({ length: DEMO_SPACE_KEY_ATTEMPTS }, (_, i) => (i === 0 ? DEMO_SPACE_KEY : `${DEMO_SPACE_KEY}${i + 1}`));
+
+/**
+ * True for a space Seed demo created: one of our keys AND our exact name.
+ * A space that only shares the key is someone else's and is never used.
+ */
+function isDemoSpace(space) {
+  return Boolean(space) && DEMO_SPACE_KEYS.includes(space.key) && space.name === DEMO_SPACE_NAME;
+}
+
+/** Link to a space, from its _links when present, otherwise built from the key. */
+function spaceRef(space, base) {
+  const href = pageUrl(space._links, base) || (base ? `${base}/spaces/${encodeURIComponent(space.key)}` : null);
+  return href ? { label: space.key, href } : null;
+}
+
+/**
+ * Finds or creates the "VerdictForge Demo" space and fills in `step`.
+ * Returns { id, key } of a usable space, or null:
+ *   existing  a current space with one of our keys and our name is reused
+ *   created   the first of VFDEMO, VFDEMO2, VFDEMO3 that is free is created
+ *   skipped   Confluence says the user may not create spaces
+ *   failed    anything else (the real error is in the detail)
+ *
+ * Requires the write:space:confluence scope, and the user needs Confluence's
+ * "create space" permission, because the request runs as the user.
+ */
+async function ensureDemoSpace(step, base) {
+  // Look the keys up directly (any space type, any status), so an archived or
+  // non-global space holding one of our keys is still seen as "taken". The
+  // keys are constants, so they are written into the route literally.
+  const found = await call(confluence, route`/wiki/api/v2/spaces?keys=VFDEMO,VFDEMO2,VFDEMO3&limit=25`);
+  if (!found.ok) {
+    step.detail = `Not created: could not check for an existing demo space (${found.detail}). Nothing was created, to avoid duplicates.`;
+    return null;
+  }
+  const visible = ((found.data && found.data.results) || []).filter((s) => s && DEMO_SPACE_KEYS.includes(s.key));
+  const lookupBase = (found.data && found.data._links && found.data._links.base) || base;
+
+  const ours = visible.find((s) => isDemoSpace(s) && (!s.status || s.status === 'current'));
+  if (ours) {
+    step.status = 'existing';
+    step.ref = spaceRef(ours, lookupBase);
+    step.detail = `Already exists (key ${ours.key}).`;
+    return { id: String(ours.id), key: ours.key };
+  }
+
+  // Keys already used by a space we can see (not ours, or archived).
+  const taken = new Set(visible.map((s) => s.key));
+  const notes = [];
+  for (const key of DEMO_SPACE_KEYS) {
+    if (taken.has(key)) {
+      notes.push(`${key} is already used by another space`);
+      continue;
+    }
+    const created = await post(confluence, route`/wiki/api/v2/spaces`, {
+      name: DEMO_SPACE_NAME,
+      key,
+      description: { value: DEMO_SPACE_DESCRIPTION, representation: 'plain' },
+    });
+    if (created.ok && created.data && created.data.id) {
+      const space = { id: String(created.data.id), key: created.data.key || key, _links: created.data._links };
+      step.status = 'created';
+      step.ref = spaceRef(space, (created.data._links && created.data._links.base) || lookupBase);
+      step.detail = `Created space ${space.key} ("${DEMO_SPACE_NAME}") because no visible space accepted the decision page.${notes.length ? ` ${notes.join('; ')}.` : ''}`;
+      return { id: space.id, key: space.key };
+    }
+    if (SPACE_CREATE_DENIED.includes(created.status)) {
+      step.status = 'skipped';
+      step.detail = `Skipped: you do not have permission to create Confluence spaces (${created.detail}).`;
+      return null;
+    }
+    notes.push(`${key}: ${created.detail}`);
+    // 400 and 409 can mean "key already exists" (for example a space we
+    // cannot see), so the next key is tried. Any other error stops here.
+    if (created.status !== 400 && created.status !== 409) {
+      break;
+    }
+  }
+  step.detail = `Not created. ${notes.join('; ')}.`;
   return null;
 }

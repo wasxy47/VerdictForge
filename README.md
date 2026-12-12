@@ -64,7 +64,9 @@ The panel calls Jira and Confluence as the signed-in user (`asUser()`), so it on
 4. A Confluence page, `[VerdictForge demo] Payment webhook retry policy`, stating `Decision: Retry limit: 5 attempts`.
 5. A web link from the main issue to that page.
 
-The seed is idempotent. It looks for each object first and reuses it, and it reports each step as created, existing, skipped or failed. Jira search is eventually consistent, so two runs started at nearly the same time (for example from two tabs) could create duplicates. The Confluence page needs a space where the user can create pages.
+The seed is idempotent. It looks for each object first and reuses it, and it reports each step as created, existing, skipped or failed. Jira search is eventually consistent, so two runs started at nearly the same time (for example from two tabs) could create duplicates.
+
+The decision page goes into the first visible Confluence space that accepts it, preferring the space whose key matches the Jira project. If no visible space accepts it (for example on a fresh site with no spaces), the seed creates a **VerdictForge Demo** space with key `VFDEMO` and puts the page there. If `VFDEMO` is taken by another space, it tries `VFDEMO2`, then `VFDEMO3`. A space is only reused when both the key and the name match. This step shows up as an extra **Demo space** row. If the user may not create spaces, that row and the page row are reported as Skipped, with the HTTP status Confluence returned.
 
 ## Demo arc
 
@@ -82,7 +84,7 @@ On the seeded main issue:
 - `@forge/resolver` for the panel's backend functions in `src/index.js`.
 - `rovo:mcp` module with five `action` entries in `manifest.yml`.
 - Deterministic rules in plain JavaScript. No LLM calls.
-- Scopes: `read:jira-work`, `write:jira-work`, `read:page:confluence`, `write:page:confluence`, `read:space:confluence`.
+- Scopes: `read:jira-work`, `write:jira-work`, `read:page:confluence`, `write:page:confluence`, `read:space:confluence`, `write:space:confluence` (used only by Seed demo to create the demo space).
 
 ## Project layout
 

@@ -396,7 +396,8 @@ function DemoScenario({ projectKey }) {
             {' '}in project <span className="vf-tag">{projectKey}</span>
           </>
         ) : null}
-        , or reuses the ones that already exist.
+        , or reuses the ones that already exist. If no Confluence space accepts the page, it creates a{' '}
+        <span className="vf-tag">VerdictForge Demo</span> space for it.
       </p>
 
       {error ? (
